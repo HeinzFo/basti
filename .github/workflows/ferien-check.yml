@@ -1,0 +1,70 @@
+name: Ferientermine – Ablauf prüfen
+
+on:
+  schedule:
+    - cron: '17 6 1 * *'   # am 1. jedes Monats
+  workflow_dispatch:        # zusätzlich manuell startbar (Actions → Run workflow)
+
+permissions:
+  contents: read
+  issues: write     # Erinnerung als Issue → GitHub schickt eine E-Mail
+
+env:
+  VORLAUF_TAGE: 180  # so viele Tage vor dem Ablauf erinnern
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Restlaufzeit ermitteln
+        id: chk
+        run: |
+          python3 -I .github/scripts/ferien_check.py index.html | tee /tmp/stand.txt
+          if grep -q '^FEHLER;' /tmp/stand.txt; then
+            echo "ergebnis=fehler" >> "$GITHUB_OUTPUT"
+          elif awk -F';' -v v="$VORLAUF_TAGE" '$3 != "" && $3 <= v {f=1} END {exit !f}' /tmp/stand.txt; then
+            echo "ergebnis=faellig" >> "$GITHUB_OUTPUT"
+          else
+            echo "ergebnis=ok" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Issue anlegen (nur einmal je Art)
+        if: steps.chk.outputs.ergebnis != 'ok'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ERGEBNIS: ${{ steps.chk.outputs.ergebnis }}
+        run: |
+          if [ "$ERGEBNIS" = "fehler" ]; then
+            titel="Ferien-Prüfung: Termine in index.html nicht gefunden – Skript anpassen"
+          else
+            titel="Ferientermine laufen bald ab – bitte aktualisieren"
+          fi
+          if [ "$(gh issue list --state open --search "\"$titel\" in:title" --json number --jq 'length')" != "0" ]; then
+            echo "Issue ist schon offen – keine neue Meldung."; exit 0
+          fi
+          {
+            if [ "$ERGEBNIS" = "fehler" ]; then
+              echo "Das Prüfskript hat die Ferientermine in \`index.html\` nicht gefunden."
+              echo "Vermutlich wurden die Markierungen \`/*FERIEN-BAYERN*/ … /*ENDE-FERIEN-BAYERN*/\`"
+              echo "oder \`/*FERIEN-LAENDER*/ … /*ENDE-FERIEN-LAENDER*/\` entfernt oder umbenannt."
+              echo
+              echo "Bitte \`.github/scripts/ferien_check.py\` bzw. die Markierungen anpassen."
+              echo
+            else
+              echo "Die in \`index.html\` hinterlegten Ferientermine reichen nicht mehr lange."
+              echo
+            fi
+            echo "| Datenbestand | letzter Ferientag | Tage übrig |"
+            echo "|---|---|---|"
+            awk -F';' '{print "| "$1" | "$2" | "$3" |"}' /tmp/stand.txt
+            echo
+            echo "Quellen für neue Termine:"
+            echo "- Bayern: https://www.km.bayern.de/termine/ferien-und-feiertage"
+            echo "- Alle Länder: https://www.kmk.org/service/ferienregelung/ferienkalender.html"
+            echo
+            echo "Nach dem Beheben dieses Issue schließen."
+          } > /tmp/body.md
+          gh issue create --title "$titel" --body-file /tmp/body.md \
+            --assignee "${{ github.repository_owner }}"
