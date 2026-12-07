@@ -1,0 +1,34 @@
+name: Wetter aktualisieren
+
+on:
+  # Zeitplan läuft über FHEM (at_basti_…), da GitHub die geplanten Läufe nicht zuverlässig startet
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wetter
+  cancel-in-progress: true
+
+jobs:
+  wetter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Wetter abrufen (DWD über Bright Sky)
+        run: python3 -I .github/scripts/wetter_fetch.py /tmp/wetter.json
+
+      - name: In Zweig "wetter" speichern (ohne Historie, ersetzt jedes Mal den alten Stand)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan wetter-neu
+          git rm -rf -q .
+          cp /tmp/wetter.json wetter.json
+          git add wetter.json
+          git commit -q -m "Wetter $(date -u +%FT%H:%MZ)"
+          git push -q --force origin wetter-neu:wetter

@@ -1,0 +1,83 @@
+name: Ferientermine automatisch aktualisieren
+
+on:
+  # Zeitplan läuft über FHEM (at_basti_…), da GitHub die geplanten Läufe nicht zuverlässig startet
+  workflow_dispatch:        # zusätzlich manuell startbar (Actions → Run workflow)
+
+permissions:
+  contents: write   # geänderte index.html speichern
+  issues: write     # über Aktualisierung / Fehler per Issue (→ E-Mail) informieren
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Ferientermine abrufen (KMK und OpenHolidays)
+        run: |
+          curl -fsSL --retry 3 --retry-delay 20 \
+            -A "Mozilla/5.0 (monatliche Ferienaktualisierung fuer heinzfo.github.io/basti)" \
+            https://www.kmk.org/service/ferienregelung/ferienkalender.html -o /tmp/kmk.html \
+            || echo "KMK-Seite nicht erreichbar – es werden nur die OpenHolidays-Daten verwendet."
+          git clone -q --depth 1 https://github.com/openpotato/openholidaysapi.data.git /tmp/ohd \
+            || echo "OpenHolidays-Daten nicht erreichbar – es werden nur die KMK-Daten verwendet."
+
+      - name: Termine übernehmen
+        id: upd
+        run: |
+          set +e
+          python3 -I .github/scripts/ferien_update.py index.html /tmp/kmk.html /tmp/ohd/src/de/holidays > /tmp/ergebnis.txt
+          code=$?
+          set -e
+          cat /tmp/ergebnis.txt
+          if grep -q '^Hinweis:' /tmp/ergebnis.txt; then echo "hinweis=1" >> "$GITHUB_OUTPUT"; fi
+          case $code in
+            0) echo "ergebnis=geaendert" >> "$GITHUB_OUTPUT" ;;
+            3) echo "ergebnis=unveraendert" >> "$GITHUB_OUTPUT" ;;
+            4) echo "ergebnis=datum" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ergebnis=fehler" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Änderung speichern
+        if: steps.upd.outputs.ergebnis == 'geaendert' || steps.upd.outputs.ergebnis == 'datum'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Ferientermine: ${{ steps.upd.outputs.ergebnis == 'datum' && 'Abgleich-Datum' || 'automatisch aktualisiert' }} ($(date -u +%F))"
+          git pull --rebase -q || true
+          git push
+
+      - name: Per Issue informieren
+        if: (steps.upd.outputs.ergebnis != 'unveraendert' && steps.upd.outputs.ergebnis != 'datum') || steps.upd.outputs.hinweis == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ERGEBNIS: ${{ steps.upd.outputs.ergebnis }}
+        run: |
+          if [ "$ERGEBNIS" = "unveraendert" ] || [ "$ERGEBNIS" = "datum" ]; then
+            titel="Ferien-Aktualisierung: eine Datenquelle war nicht lesbar"
+            if [ "$(gh issue list --state open --search "\"$titel\" in:title" --json number --jq 'length')" != "0" ]; then
+              echo "Hinweis-Issue ist schon offen."; exit 0
+            fi
+            text="Die Ferientermine sind weiter gültig, aber eine Quelle konnte nicht gelesen werden (Details unten). Bitte bei Gelegenheit prüfen, ob .github/scripts/ferien_update.py angepasst werden muss."
+          elif [ "$ERGEBNIS" = "geaendert" ]; then
+            titel="Ferientermine automatisch aktualisiert ($(TZ=Europe/Berlin date +%d.%m.%Y))"
+            text="Die Ferientermine in index.html wurden aktualisiert (KMK-Ferienkalender und OpenHolidays-Daten):"
+          else
+            titel="Ferien-Aktualisierung fehlgeschlagen – bitte prüfen"
+            if [ "$(gh issue list --state open --search "\"$titel\" in:title" --json number --jq 'length')" != "0" ]; then
+              echo "Fehler-Issue ist schon offen."; exit 0
+            fi
+            text="Die automatische Übernahme der Ferientermine hat nicht geklappt. index.html wurde NICHT geändert. Vermutlich haben KMK oder OpenHolidays ihr Datenformat geändert – dann muss .github/scripts/ferien_update.py angepasst werden."
+          fi
+          {
+            echo "$text"
+            echo
+            cat /tmp/ergebnis.txt
+            echo
+            echo "Quellen: https://www.kmk.org/service/ferienregelung/ferienkalender.html und https://github.com/openpotato/openholidaysapi.data"
+            echo "Bayern zum Gegenprüfen: https://www.km.bayern.de/termine/ferien-und-feiertage"
+          } > /tmp/body.md
+          gh issue create --title "$titel" --body-file /tmp/body.md \
+            --assignee "${{ github.repository_owner }}"
