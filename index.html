@@ -198,6 +198,12 @@ a[href^="http"]:not(h1 a)::after{content:"";display:inline-block;width:.8em;heig
 .kwpop .kwg button.kwho{color:#ffd27a;border-color:#ffd27a66}
 .kwpop .kwg button.kwot{visibility:hidden}
 .kwpop .kwo,.kwpop .kwh b.kwo,.kwpop .kwg button.kwo{color:#9fd8ff}
+.kwpop .kwp,.kwpop .kwh b.kwp,.kwpop .kwg button.kwp{color:#d2bcff}
+.kwpop .kwg button small.kwp{opacity:1}
+.kwpop .kwbd{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;font:700 12px Barlow,sans-serif;vertical-align:3px}
+.kwpop .kwbd.now{background:#e8590c;color:#fff}
+.kwpop .kwbd.fut{background:#9fd8ff;color:#0b2a5c}
+.kwpop .kwbd.past{background:#d2bcff;color:#2a1a5c}
 .kwpop .kwg button small.kwo{opacity:1}
 .kwpop .kwf{margin:8px 2px 0;font-size:11.5px;color:#ffffffa0}
 .kdq{margin:12px 0 0;padding:9px 12px;border-left:3px solid #ffd27a;border-radius:0 8px 8px 0;background:#ffffff0d;font-size:14px;line-height:1.45;color:var(--muted)}.kdq b{color:inherit;font-weight:600}
@@ -566,17 +572,17 @@ const monRender=()=>{const sec=$('monSec');if(!sec||!sec.open)return;const cur=B
  const MS=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
  const curDate=()=>monView==='d'&&monDay?monDay:monPick||(()=>{const n=B(Date.now());return[n.y,n.m,n.d]})();
  const pkDraw=()=>{const e=pk.el,rt=B(Date.now());let h='',hd='',ft='';
-  const oy=pk.y!==rt.y,nav=t=>'<div class="kwh"><button type="button" data-ky="-1" aria-label="zurück">◀</button><b'+(oy?' class="kwo"':'')+'>'+t+'</b><button type="button" data-ky="1" aria-label="vor">▶</button></div>';
-  if(pk.k==='kw'){const n=monKW(pk.y,12,28),tk=B(fromBerlin(rt.y,rt.m,rt.d,12,0)-((rt.wd+6)%7)*864e5),w0=fromBerlin(monWk[0],monWk[1],monWk[2],12,0);hd=nav('Kalenderwochen '+pk.y);h='<div class="kwg">';
-   for(let k=1;k<=n;k++){const t=kwMon(pk.y,k),q=B(t),q6=B(t+6*864e5);h+='<button type="button" data-k="'+k+'" class="'+(q.y===tk.y&&q.m===tk.m&&q.d===tk.d?'kwt ':'')+(Math.abs(t-w0)<864e5?'kws ':'')+(oy?'kwo':'')+'" title="'+pad(q.d)+'.'+pad(q.m)+'.–'+pad(q6.d)+'.'+pad(q6.m)+'.'+q6.y+'">'+k+'<small'+(q.y!==rt.y?' class="kwo"':'')+'>'+pad(q.d)+'.'+pad(q.m)+'.</small></button>'}
+  const oy=pk.y!==rt.y,oc=pk.y<rt.y?'kwp':'kwo',rl=pk.k==='d'?Math.sign(pk.y*12+pk.m-rt.y*12-rt.m):Math.sign(pk.y-rt.y),bd=rl===0?'<span class="kwbd now">aktuell</span>':rl>0?'<span class="kwbd fut">Vorschau</span>':'<span class="kwbd past">Rückschau</span>',nav=t=>'<div class="kwh"><button type="button" data-ky="-1" aria-label="zurück">◀</button><b'+(oy?' class="'+oc+'"':'')+'>'+t+bd+'</b><button type="button" data-ky="1" aria-label="vor">▶</button></div>';
+  if(pk.k==='kw'){const n=monKW(pk.y,12,28),tk=B(fromBerlin(rt.y,rt.m,rt.d,12,0)-((rt.wd+6)%7)*864e5),w0=fromBerlin(monWk[0],monWk[1],monWk[2],12,0);hd=nav('KW '+pk.y);h='<div class="kwg">';
+   for(let k=1;k<=n;k++){const t=kwMon(pk.y,k),q=B(t),q6=B(t+6*864e5);h+='<button type="button" data-k="'+k+'" class="'+(q.y===tk.y&&q.m===tk.m&&q.d===tk.d?'kwt ':'')+(Math.abs(t-w0)<864e5?'kws ':'')+(oy?oc:'')+'" title="'+pad(q.d)+'.'+pad(q.m)+'.–'+pad(q6.d)+'.'+pad(q6.m)+'.'+q6.y+'">'+k+'<small'+(q.y!==rt.y?' class="'+(q.y<rt.y?'kwp':'kwo')+'"':'')+'>'+pad(q.d)+'.'+pad(q.m)+'.</small></button>'}
    ft='weiß = angezeigte KW · weiß umrandet = aktuelle KW · Datum = Montag'}
-  else if(pk.k==='mo'){hd=nav(pk.y);h='<div class="kwg m4">';for(let m=1;m<=12;m++)h+='<button type="button" data-mo="'+m+'" class="'+(pk.y===rt.y&&m===rt.m?'kwt ':'')+(pk.y===monY&&m===monM?'kws ':'')+(oy?'kwo':'')+'">'+MS[m-1]+'</button>';
+  else if(pk.k==='mo'){hd=nav(pk.y);h='<div class="kwg m4">';for(let m=1;m<=12;m++)h+='<button type="button" data-mo="'+m+'" class="'+(pk.y===rt.y&&m===rt.m?'kwt ':'')+(pk.y===monY&&m===monM?'kws ':'')+(oy?oc:'')+'">'+MS[m-1]+'</button>';
    ft='weiß = angezeigter Monat · weiß umrandet = aktueller Monat'}
   else{const c=curDate(),nd=new Date(Date.UTC(pk.y,pk.m,0)).getUTCDate(),off=(B(fromBerlin(pk.y,pk.m,1,12,0)).wd+6)%7;hd=nav(MN[pk.m-1]+' '+pk.y);h='<div class="kwg">';
    for(const w of ['Mo','Di','Mi','Do','Fr','Sa','So'])h+='<span class="kwwd">'+w+'</span>';for(let i=0;i<off;i++)h+='<button type="button" class="kwot" tabindex="-1"></button>';
-   for(let d=1;d<=nd;d++){const q=B(fromBerlin(pk.y,pk.m,d,12,0)),hn=holName(q);h+='<button type="button" data-dd="'+d+'" class="'+(pk.y===rt.y&&pk.m===rt.m&&d===rt.d?'kwt ':'')+(pk.y===c[0]&&pk.m===c[1]&&d===c[2]?'kws ':'')+(hn?'kwho':q.wd===0||q.wd===6?'kwwe':oy?'kwo':'')+'"'+(hn?' title="'+esc(hn)+'"':'')+'>'+d+'</button>'}
+   for(let d=1;d<=nd;d++){const q=B(fromBerlin(pk.y,pk.m,d,12,0)),hn=holName(q);h+='<button type="button" data-dd="'+d+'" class="'+(pk.y===rt.y&&pk.m===rt.m&&d===rt.d?'kwt ':'')+(pk.y===c[0]&&pk.m===c[1]&&d===c[2]?'kws ':'')+(hn?'kwho':q.wd===0||q.wd===6?'kwwe':oy?oc:'')+'"'+(hn?' title="'+esc(hn)+'"':'')+'>'+d+'</button>'}
    ft='weiß = gewählter Tag · weiß umrandet = heute · gelb = Wochenende/Feiertag'}
-  if((hd+h).includes('kwo'))ft+=' · hellblau = anderes Jahr';e.innerHTML=hd+h+'</div><p class="kwf">'+ft+' · wischen = '+(pk.k==='d'?'Monat':'Jahr')+' wechseln</p>'};
+  {const a=(hd+h).includes('kwo'),c=(hd+h).includes('kwp');if(a||c)ft+=' · '+[a?'hellblau = Vorschau (späteres Jahr)':'',c?'lila = Rückschau (früheres Jahr)':''].filter(Boolean).join(' · ')}e.innerHTML=hd+h+'</div><p class="kwf">'+ft+' · wischen = '+(pk.k==='d'?'Monat':'Jahr')+' wechseln</p>'};
  const pkOpen=(box,k)=>{const e=box.querySelector('.kwpop');if(pk.el===e&&pk.k===k){pkClose();return}pkHide();pk.el=e;pk.k=k;
   if(k==='kw')pk.y=B(fromBerlin(monWk[0],monWk[1],monWk[2],12,0)+3*864e5).y;else if(k==='mo')pk.y=monY;else{const c=k==='d'&&monView==='w'?(()=>{const w=fromBerlin(monWk[0],monWk[1],monWk[2],12,0),t=monPick?fromBerlin(monPick[0],monPick[1],monPick[2],12,0):0;return t>=w&&t<w+7*864e5?monPick:monWk})():curDate();pk.y=c[0];pk.m=c[1]}
   e.setAttribute('aria-label',k==='kw'?'Kalenderwoche wählen':k==='mo'?'Monat wählen':'Datum wählen');pkDraw();e.hidden=false;if(!pkHs){history.pushState({bastiPk:1},'');pkHs=true}window.pkOn=true;if(typeof pvRestart==='function'){pvRestart()}if(typeof pbUpd==='function')pbUpd()};
