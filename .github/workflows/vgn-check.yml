@@ -1,0 +1,88 @@
+name: VGN-Fahrradmitnahme prüfen
+
+on:
+  # Zeitplan läuft über FHEM (at_basti_…), da GitHub die geplanten Läufe nicht zuverlässig startet
+  workflow_dispatch:        # zusätzlich manuell startbar (Actions → Run workflow)
+
+permissions:
+  contents: write   # Stand-Datei speichern
+  issues: write     # bei Änderung ein Issue anlegen
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: VGN-Seite abrufen
+        run: |
+          curl -fsSL --retry 3 --retry-delay 20 \
+            -A "Mozilla/5.0 (woechentliche Aenderungspruefung fuer heinzfo.github.io/basti)" \
+            https://www.vgn.de/produkte/gemeinschaftstarif/kapitel/05/ -o /tmp/vgn.html
+
+      - name: Abschnitt "Zeitliche Beschränkungen" herausziehen
+        run: python3 -I .github/scripts/vgn_extract.py /tmp/vgn.html > /tmp/neu.txt
+
+      - name: Mit letztem Stand vergleichen
+        id: cmp
+        run: |
+          mkdir -p .github/vgn
+          if [ ! -f .github/vgn/stand.txt ]; then
+            cp /tmp/neu.txt .github/vgn/stand.txt; echo "result=erster-stand" >> "$GITHUB_OUTPUT"
+          elif cmp -s /tmp/neu.txt .github/vgn/stand.txt; then
+            echo "result=unveraendert" >> "$GITHUB_OUTPUT"
+          else
+            diff -u .github/vgn/stand.txt /tmp/neu.txt > /tmp/diff.txt || true
+            cp /tmp/neu.txt .github/vgn/stand.txt; echo "result=geaendert" >> "$GITHUB_OUTPUT"
+          fi
+          date -u +%F > .github/vgn/letzte-pruefung.txt
+
+      - name: Abgleich-Datum auf der Seite nachziehen
+        if: steps.cmp.outputs.result != 'geaendert'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Solange ein Änderungs-Issue offen ist, wurde der Text noch nicht angepasst -> Datum nicht nachziehen
+          offen=$(gh issue list --state open --search '"VGN-Fahrradmitnahme geändert" in:title' --json number --jq 'length')
+          if [ "$offen" != "0" ]; then echo "Änderungs-Issue noch offen – Datum bleibt."; exit 0; fi
+          heute=$(TZ=Europe/Berlin date +%d.%m.%Y)
+          python3 - "$heute" <<'PY'
+          import re, sys
+          p = "index.html"
+          s = open(p, encoding="utf-8").read()
+          n, k = re.subn(r"(<!--VGN-STAND-->)[^<]*(<!--ENDE-VGN-STAND-->)", r"\g<1>" + sys.argv[1] + r"\g<2>", s)
+          if k != 1:
+              print("Markierung VGN-STAND nicht gefunden – Datum nicht geändert.")
+          elif n != s:
+              open(p, "w", encoding="utf-8").write(n)
+              print("Abgleich-Datum gesetzt:", sys.argv[1])
+          PY
+
+      - name: Bei Änderung Issue anlegen
+        if: steps.cmp.outputs.result == 'geaendert'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Der Abschnitt zur Fahrradmitnahme auf der VGN-Seite hat sich geändert:"
+            echo "https://www.vgn.de/produkte/gemeinschaftstarif/kapitel/05/"
+            echo
+            echo '```diff'
+            cat /tmp/diff.txt
+            echo '```'
+            echo
+            echo "Bitte den Frame „VGN vs. Fahrrad ohne 1€ Ticket!“ in index.html prüfen und anpassen und danach dieses Issue schließen. Solange es offen ist, wird das Abgleich-Datum auf der Seite nicht mehr automatisch erneuert."
+          } > /tmp/body.md
+          gh issue create \
+            --title "VGN-Fahrradmitnahme geändert ($(TZ=Europe/Berlin date +%d.%m.%Y))" \
+            --body-file /tmp/body.md \
+            --assignee "${{ github.repository_owner }}"
+
+      - name: Stand speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/vgn index.html
+          git commit -m "VGN-Prüfung $(date -u +%F): ${{ steps.cmp.outputs.result }}" || exit 0
+          git pull --rebase -q || true
+          git push
