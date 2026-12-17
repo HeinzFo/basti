@@ -778,7 +778,8 @@ render();tick();setInterval(tick,1000);
 // Wetter in der Kopfzeile (Daten: Open-Meteo bzw. Deutscher Wetterdienst über Bright Sky, alle 30 Minuten per GitHub-Workflow geholt)
 {const URL_='https://raw.githubusercontent.com/HeinzFo/basti/wetter/wetter.json',KEY='basti-wetter',DEF='nue';
  const wx=document.getElementById('wx'),wr=document.getElementById('wxr'),rw=document.querySelector('.ridewrap'),wl=document.getElementById('wxl'),sel=document.getElementById('wxOrt'),inf=document.getElementById('wxInf'),ask=document.getElementById('wxAsk'),top=document.querySelector('.top');
- let data=null,mode=null,autoKey=null,lastScene='';
+ let data=null,mode=null,autoKey=null,lastScene='',myLL=null;
+ const kmTo=o=>{if(!myLL||!o)return null;const r=Math.PI/180,a=Math.sin((o.lat-myLL[0])*r/2)**2+Math.cos(myLL[0]*r)*Math.cos(o.lat*r)*Math.sin((o.lon-myLL[1])*r/2)**2;return 6371*2*Math.asin(Math.sqrt(a))};
  const st={get:()=>{try{return localStorage.getItem(KEY)}catch(_){return null}},set:v=>{try{localStorage.setItem(KEY,v)}catch(_){}},del:()=>{try{localStorage.removeItem(KEY)}catch(_){}}};
  mode=st.get()||DEF;
  const ICO={'clear-day':'☀️','clear-night':'🌙','partly-cloudy-day':'⛅','partly-cloudy-night':'☁️','cloudy':'☁️','fog':'🌫️','wind':'💨','rain':'🌧️','sleet':'🌨️','snow':'❄️','hail':'🌨️','thunderstorm':'⛈️'};
@@ -859,16 +860,16 @@ render();tick();setInterval(tick,1000);
  const near=(lat,lon)=>{let b=null,bd=1e9;for(const[k,o]of Object.entries(data.orte)){const d=(o.lat-lat)**2+((o.lon-lon)*Math.cos(lat*Math.PI/180))**2;if(d<bd){bd=d;b=k}}return b};
  // beim Herunterscrollen das Wetter in der Kopfzeile sanft ausblenden
  {let rq=0;const fade=()=>{rq=0;const f=Math.max(0,1-scrollY/130);wx.style.opacity=(.6*f).toFixed(3);wx.style.visibility=f<=0?'hidden':''};addEventListener('scroll',()=>{if(!rq)rq=requestAnimationFrame(fade)},{passive:true});fade()}
- const show=()=>{size();{const ao=document.querySelector('#wxOrt option[value="auto"]'),ko=autoKey&&document.querySelector('#wxOrt option[value="'+autoKey+'"]');if(ao)ao.textContent=ko?'📍 '+ko.textContent+' (auto)':'📍 Automatisch (Standort)'}if(mode==='aus'){wx.innerHTML='';lastScene='';rideOff();wl.classList.add('off');inf.textContent='Wetter aus';return}wl.classList.remove('off');
+ const show=()=>{size();{const ao=document.querySelector('#wxOrt option[value="auto"]'),ko=autoKey&&document.querySelector('#wxOrt option[value="'+autoKey+'"]');const km=autoKey&&data?kmTo(data.orte[autoKey]):null;if(ao)ao.textContent=ko?'📍 '+ko.textContent+(km!=null&&km>=5?' · '+Math.round(km)+' km':' (auto)'):'📍 Automatisch (Standort)'}if(mode==='aus'){wx.innerHTML='';lastScene='';rideOff();wl.classList.add('off');inf.textContent='Wetter aus';return}wl.classList.remove('off');
   if(!data){inf.textContent='Wetter wird geladen …';return}
-  const k=mode==='auto'?(autoKey||DEF):mode,o=data.orte[k]||data.orte[DEF];if(!o){inf.textContent='Keine Wetterdaten';return}if(o.lat!=null)mLL=[o.lat,o.lon];
+  const k=mode==='auto'?(autoKey||DEF):mode,o=data.orte[k]||data.orte[DEF];if(!o){inf.textContent='Keine Wetterdaten';return}if(o.lat!=null)mLL=mode==='auto'&&myLL?myLL:[o.lat,o.lon];
   const age=(Date.now()-new Date(o.zeit||data.stand).getTime())/36e5;
   const t=o.temp==null?'':Math.round(o.temp)+' °C';
   const ts=new Date(o.zeit||data.stand).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'});
-  const nt=/night/.test(o.icon||'');inf.innerHTML=(o.icon==='clear-night'?M_EMO[mIdx()]:(ICO[o.icon]||''))+' <b>'+t+'</b> '+(TXT[o.icon]||'')+(nt?' · '+M_TXT[mIdx()]:'')+(()=>{const q=sunRS();return q?'<br><small class="wxsun">Sonnenaufgang '+q[0]+' · Sonnenuntergang '+q[1]+' Uhr</small>':''})()+'<br><small>Stand '+ts+' Uhr · Quelle: '+(o.src==='om'?'<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (DWD ICON)':'<a href="https://www.dwd.de" target="_blank" rel="noopener">DWD</a>')+'</small>';
+  const nt=/night/.test(o.icon||'');inf.innerHTML=(o.icon==='clear-night'?M_EMO[mIdx()]:(ICO[o.icon]||''))+' <b>'+t+'</b> '+(TXT[o.icon]||'')+(nt?' · '+M_TXT[mIdx()]:'')+(()=>{const q=sunRS();return q?'<br><small class="wxsun">Sonnenaufgang '+q[0]+' · Sonnenuntergang '+q[1]+' Uhr</small>':''})()+'<br><small>'+(mode==='auto'&&myLL&&kmTo(o)>=5?'Wetter von '+o.name+' (ca. '+Math.round(kmTo(o))+' km entfernt) · ':'')+'Stand '+ts+' Uhr · Quelle: '+(o.src==='om'?'<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (DWD ICON)':'<a href="https://www.dwd.de" target="_blank" rel="noopener">DWD</a>')+'</small>';
   if(age>6){wx.innerHTML='';lastScene='';rideOff();inf.innerHTML+=' <small>(veraltet)</small>'}else scene(o.icon||'cloudy',o.regen||0)};
  const load=()=>fetch(URL_+'?t='+Math.floor(Date.now()/6e4),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.orte){data=j;show()}}).catch(()=>{if(!data)inf.textContent='Wetter derzeit nicht erreichbar'});
- const locate=()=>{if(!navigator.geolocation){inf.textContent='Standort nicht verfügbar';return}navigator.geolocation.getCurrentPosition(p=>{const go=()=>{autoKey=data?near(p.coords.latitude,p.coords.longitude):null;show()};if(data)go();else load().then(go)},()=>{autoKey=null;inf.textContent='Standort nicht freigegeben – zeige Nürnberg';setTimeout(show,2500)},{maximumAge:30*60e3,timeout:10e3})};
+ const locate=()=>{if(!navigator.geolocation){inf.textContent='Standort nicht verfügbar';return}navigator.geolocation.getCurrentPosition(p=>{myLL=[p.coords.latitude,p.coords.longitude];const go=()=>{autoKey=data?near(p.coords.latitude,p.coords.longitude):null;show()};if(data)go();else load().then(go)},()=>{autoKey=null;inf.textContent='Standort nicht freigegeben – zeige Nürnberg';setTimeout(show,2500)},{maximumAge:30*60e3,timeout:10e3})};
  sel.value=mode;if(sel.value!==mode){mode=DEF;sel.value=DEF}
  sel.addEventListener('change',()=>{mode=sel.value;if(mode==='auto')locate();show();const saved=st.get();ask.hidden=(saved===mode)||(saved===null&&mode===DEF)});
  ask.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='ja'){if(mode===DEF)st.del();else st.set(mode)}ask.hidden=true});
