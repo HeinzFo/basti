@@ -9,6 +9,7 @@ ORTE = [
     ("muc", "München", 48.137, 11.575), ("nue", "Nürnberg", 49.452, 11.077),
     ("aug", "Augsburg", 48.371, 10.898), ("rgb", "Regensburg", 49.013, 12.101),
     ("wue", "Würzburg", 49.791, 9.953), ("ing", "Ingolstadt", 48.763, 11.425),
+    ("swf", "Schweinfurt", 50.049, 10.221),
     ("bam", "Bamberg", 49.898, 10.902), ("bay", "Bayreuth", 49.948, 11.578),
     ("pas", "Passau", 48.574, 13.461), ("kem", "Kempten", 47.726, 10.315),
     ("ros", "Rosenheim", 47.857, 12.118), ("hof", "Hof", 50.313, 11.912),
