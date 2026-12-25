@@ -14,6 +14,7 @@ ORTE = [
     ("pas", "Passau", 48.574, 13.461), ("kem", "Kempten", 47.726, 10.315),
     ("ros", "Rosenheim", 47.857, 12.118), ("hof", "Hof", 50.313, 11.912),
     ("ans", "Ansbach", 49.300, 10.572), ("lan", "Landshut", 48.537, 12.152),
+    ("str", "Straubing", 48.881, 12.573),
 ]
 UA = {"User-Agent": "heinzfo.github.io/basti (Wetteranzeige, alle 30 Minuten)"}
 
