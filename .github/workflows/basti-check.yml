@@ -1,0 +1,113 @@
+name: BaSTi-Bedingungen prüfen (Strecken und Sperrzeiten)
+
+on:
+  # Zeitplan läuft über FHEM (at_basti_…), da GitHub die geplanten Läufe nicht zuverlässig startet
+  workflow_dispatch:        # zusätzlich manuell startbar (Actions → Run workflow)
+
+permissions:
+  contents: write   # Stand-Datei und ggf. Streckenliste speichern
+  issues: write     # bei Änderung ein Issue anlegen
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Seite von Bahnland Bayern abrufen
+        run: |
+          curl -fsSL --retry 3 --retry-delay 20 \
+            -A "Mozilla/5.0 (woechentliche Aenderungspruefung fuer heinzfo.github.io/basti)" \
+            https://bahnland-bayern.de/de/tickets/fahrradmitnahme/ticket/basti-r -o /tmp/basti.html
+
+      - name: Abschnitt "Gültigkeit" herausziehen
+        run: python3 -I .github/scripts/basti_extract.py /tmp/basti.html /tmp/neu.txt /tmp/strecken.txt
+
+      - name: Mit letztem Stand vergleichen
+        id: cmp
+        run: |
+          mkdir -p .github/basti
+          if [ ! -f .github/basti/stand.txt ]; then
+            cp /tmp/neu.txt .github/basti/stand.txt; cp /tmp/strecken.txt .github/basti/strecken.txt
+            echo "result=erster-stand" >> "$GITHUB_OUTPUT"
+          elif cmp -s /tmp/neu.txt .github/basti/stand.txt; then
+            echo "result=unveraendert" >> "$GITHUB_OUTPUT"
+          else
+            diff -u .github/basti/stand.txt /tmp/neu.txt > /tmp/diff.txt || true
+            if cmp -s /tmp/strecken.txt .github/basti/strecken.txt; then echo "strecken=gleich" >> "$GITHUB_OUTPUT"; else echo "strecken=neu" >> "$GITHUB_OUTPUT"; fi
+            cp /tmp/neu.txt .github/basti/stand.txt; cp /tmp/strecken.txt .github/basti/strecken.txt
+            echo "result=geaendert" >> "$GITHUB_OUTPUT"
+          fi
+          date -u +%F > .github/basti/letzte-pruefung.txt
+
+      - name: Streckenliste auf der Seite aktualisieren
+        if: steps.cmp.outputs.strecken == 'neu'
+        run: |
+          python3 - <<'PY'
+          import re, html
+          p = "index.html"
+          s = open(p, encoding="utf-8").read()
+          li = [html.escape(l.strip()).replace(" - ", " – ") for l in open("/tmp/strecken.txt", encoding="utf-8") if l.strip()]
+          neu = "<ol>\n" + "".join("   <li>" + l + "</li>\n" for l in li) + "  </ol>"
+          n, k = re.subn(r"(<!--STRECKEN-->)[\s\S]*?(<!--ENDE-STRECKEN-->)", lambda m: m.group(1) + neu + m.group(2), s)
+          if k != 1:
+              raise SystemExit("Markierung STRECKEN nicht gefunden – Liste nicht geändert.")
+          open(p, "w", encoding="utf-8").write(n)
+          print("Streckenliste aktualisiert:", len(li), "Linien")
+          PY
+
+      - name: Abgleich-Datum auf der Seite nachziehen
+        if: steps.cmp.outputs.result != 'geaendert' || steps.cmp.outputs.strecken == 'neu'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Solange ein Änderungs-Issue offen ist (Sperrzeiten noch nicht geprüft) -> Datum nicht nachziehen
+          offen=$(gh issue list --state open --search '"BaSTi-Bedingungen geändert" in:title' --json number --jq 'length')
+          if [ "$offen" != "0" ] && [ "${{ steps.cmp.outputs.result }}" != "geaendert" ]; then echo "Änderungs-Issue noch offen – Datum bleibt."; exit 0; fi
+          heute=$(TZ=Europe/Berlin date +%d.%m.%Y)
+          python3 - "$heute" <<'PY'
+          import re, sys
+          p = "index.html"
+          s = open(p, encoding="utf-8").read()
+          n, k = re.subn(r"(<!--BASTI-STAND-->)[^<]*(<!--ENDE-BASTI-STAND-->)", r"\g<1>" + sys.argv[1] + r"\g<2>", s)
+          if k < 1:
+              print("Markierung BASTI-STAND nicht gefunden – Datum nicht geändert.")
+          elif n != s:
+              open(p, "w", encoding="utf-8").write(n)
+              print("Abgleich-Datum gesetzt:", sys.argv[1])
+          PY
+
+      - name: Bei Änderung Issue anlegen
+        if: steps.cmp.outputs.result == 'geaendert'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Die Bedingungen für das BaSTi (R) auf der Seite von Bahnland Bayern haben sich geändert:"
+            echo "https://bahnland-bayern.de/de/tickets/fahrradmitnahme/ticket/basti-r"
+            echo
+            echo '```diff'
+            cat /tmp/diff.txt
+            echo '```'
+            echo
+            if [ "${{ steps.cmp.outputs.strecken }}" = "neu" ]; then
+              echo "✅ Die **Streckenliste** („Gilt nicht auf folgenden Strecken“) wurde auf der Seite **automatisch aktualisiert**."
+            else
+              echo "Die Streckenliste ist unverändert."
+            fi
+            echo
+            echo "Bitte prüfen, ob sich auch **Sperrzeiten** geändert haben – die stecken in der Berechnung der Seite und werden nicht automatisch angepasst. Danach dieses Issue schließen."
+          } > /tmp/body.md
+          gh issue create \
+            --title "BaSTi-Bedingungen geändert ($(TZ=Europe/Berlin date +%d.%m.%Y))" \
+            --body-file /tmp/body.md \
+            --assignee "${{ github.repository_owner }}"
+
+      - name: Stand speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/basti index.html
+          git commit -m "BaSTi-Prüfung $(date -u +%F): ${{ steps.cmp.outputs.result }}" || exit 0
+          git pull --rebase -q || true
+          git push

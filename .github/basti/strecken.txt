@@ -1,0 +1,5 @@
+RE 1 München Hbf – Nürnberg Hbf (DB Regio)
+RE 23 München Hbf – Hof Hbf (Alex-Züge - Die Länderbahn)
+RE 25 München Hbf – Furth im Wald (Alex-Züge - Die Länderbahn)
+RE 5 München Hbf – Rosenheim – Salzburg (BRB)
+RB 54 München Hbf – Rosenheim – Kufstein (BRB)
